@@ -25,6 +25,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         // Fetched fresh by the Android app each time, so never cached.
         globIgnores: ['gc-*.js', '**/*.apk'],
+        // Let the Android app download (app/gym.apk) through, instead of opening the web app.
+        navigateFallbackDenylist: [/\/app\//, /\.apk$/],
       },
       manifest: {
         name: 'Gym',
