@@ -1,14 +1,15 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
-// The Android app loads the live web app, so web updates reach the phone
-// without a new install. The native side only adds the Glasgow Club bridge.
+// The app's screens are built into the app (dist/), so it never depends on
+// the website or its offline cache. Only the Glasgow Club scripts are fetched
+// from the website at run time (see src/lib/native.ts), so they can be fixed
+// without a reinstall.
 const config: CapacitorConfig = {
   appId: 'io.github.alicelariviere.gym',
   appName: 'Gym',
   webDir: 'dist',
-  server: {
-    url: 'https://alicelariviere.github.io/gym-classes/',
-    androidScheme: 'https',
+  android: {
+    backgroundColor: '#004D57',
   },
 };
 

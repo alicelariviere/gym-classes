@@ -58,6 +58,19 @@ function queue<T>(job: () => Promise<T>): Promise<T> {
   return next;
 }
 
+// The latest scripts live on the website, so fixes reach the app without a reinstall.
+// The copy built into the app is the fallback if the website can't be reached.
+const LIVE = 'https://alicelariviere.github.io/gym-classes/';
+async function loadScript(file: string): Promise<string> {
+  try {
+    const r = await fetch(`${LIVE}${file}?v=${Date.now()}`, { cache: 'no-store' });
+    if (r.ok) return await r.text();
+  } catch {
+    // Offline or blocked: use the built-in copy.
+  }
+  return fetch(`./${file}`).then((r) => r.text());
+}
+
 async function run(
   file: string,
   url: string,
@@ -65,8 +78,7 @@ async function run(
   title?: string,
   interactive = true,
 ): Promise<JobResult> {
-  // Fetched fresh, so the steps can be fixed without a new install.
-  const script = await fetch(`./${file}?v=${Date.now()}`, { cache: 'no-store' }).then((r) => r.text());
+  const script = await loadScript(file);
   return GlasgowClub.book({ url, script, params: JSON.stringify({ jobId: `j${Date.now()}`, ...params }), title, interactive });
 }
 
