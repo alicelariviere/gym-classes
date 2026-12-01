@@ -162,8 +162,16 @@ public class GlasgowClubPlugin extends Plugin {
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     private void ensureSite() {
-        if (site != null) return;
         ViewGroup root = getActivity().findViewById(android.R.id.content);
+        if (site != null) {
+            // After Android recreates the screen, put the Glasgow Club view back, hidden.
+            if (layer.getParent() != root) {
+                if (layer.getParent() != null) ((ViewGroup) layer.getParent()).removeView(layer);
+                root.addView(layer, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                hide();
+            }
+            return;
+        }
 
         layer = new FrameLayout(getContext());
         layer.setBackgroundColor(Color.WHITE);
@@ -220,21 +228,36 @@ public class GlasgowClubPlugin extends Plugin {
         column.addView(site, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         layer.addView(column, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Sits under the app until it's needed, so the page still runs normally.
+        // Sits under the app and off the screen until it's needed, so the page still runs normally
+        // but can never show over the app.
         root.addView(layer, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        hide();
     }
 
     private void show() {
+        layer.setTranslationX(0);
+        layer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         layer.bringToFront();
         layer.setVisibility(View.VISIBLE);
     }
 
     private void hide() {
+        layer.setTranslationX(-100_000f);
+        layer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         ViewGroup root = (ViewGroup) layer.getParent();
         if (root != null && root.indexOfChild(layer) != 0) {
             root.removeView(layer);
             root.addView(layer, 0);
         }
+    }
+
+    /** Coming back to the app never leaves Glasgow Club's page on screen. */
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        main.post(() -> {
+            if (layer != null && siteCall == null) hide();
+        });
     }
 
     private void setBanner(String text, boolean showDone) {
@@ -285,8 +308,7 @@ public class GlasgowClubPlugin extends Plugin {
         if (bookCall == null) return;
         PluginCall call = bookCall;
         bookCall = null;
-        if (!watching) hide();
-        else setBanner("Finished. Tap Done to close.", true);
+        hide();
         call.resolve(result);
     }
 

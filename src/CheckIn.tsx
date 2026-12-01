@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { currentGymBooking } from './data/glasgowclub';
 import { addMinutes, nextGymSlot, time } from './lib/dates';
-import { bookGymSlot, inApp, loadMyBookings, showGlasgowClub, type CheckInResult } from './lib/native';
+import { bookGymSlot, inApp, loadMyBookings, type CheckInResult } from './lib/native';
 
 const BOOKED_KEY = 'gym-checkin';
 const DETAILS_KEY = 'gym-last-checkin';
@@ -192,11 +192,6 @@ export function CheckIn() {
                   <a className="underline underline-offset-2" href={APP_DOWNLOAD}>
                     Get the Gym app
                   </a>
-                )}
-                {inApp() && (
-                  <button type="button" className="underline underline-offset-2" onClick={() => showGlasgowClub()}>
-                    See what happened
-                  </button>
                 )}
                 {failed.reason !== 'web' && (
                   <button type="button" className="underline underline-offset-2" onClick={sendDetails}>

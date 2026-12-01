@@ -92,14 +92,9 @@ function canSignInSilently(): Promise<boolean> {
   return silentSignIn;
 }
 
-/** Runs a job. The app signs in by itself; older versions show Glasgow Club's login instead. */
-async function withSignIn(url: string, job: () => Promise<JobResult>): Promise<JobResult> {
-  let result = await job();
-  if (result.needsSignIn && !(await canSignInSilently())) {
-    await GlasgowClub.showSite({ url, title: 'Sign in to Glasgow Club, then tap Done' });
-    result = await job();
-  }
-  return result;
+/** Runs a job. The app signs in by itself, so it never shows Glasgow Club's site. */
+async function withSignIn(_url: string, job: () => Promise<JobResult>): Promise<JobResult> {
+  return job();
 }
 
 /** Books the first free gym slot at or after `slot`, at £0. */
@@ -115,11 +110,6 @@ export function bookGymSlot(slot: Date): Promise<CheckInResult> {
 export async function loadMyBookings(): Promise<GcBooking[] | null> {
   const r = await queue(() => run('gc-mybookings.js', glasgowClubBookingsUrl, {}, 'Checking your bookings…', false));
   return r.ok && r.bookings ? r.bookings : null;
-}
-
-/** Shows the Glasgow Club page where the last job stopped. */
-export function showGlasgowClub() {
-  return GlasgowClub.showSite({ title: 'Glasgow Club' });
 }
 
 /** The saved Glasgow Club login (email only), or null in a browser or an older app. */
