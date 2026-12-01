@@ -152,13 +152,14 @@ async function gymBook(p) {
     if (state.phase === 'modal') {
       var bookBtn = await waitFor(function () {
         if (SIGNED_OUT.test(pageText())) return 'signed-out';
+        if (ALREADY.test(pageText())) return 'already';
         return buttons().find(function (b) {
           if (/^Book now: for/i.test(aria(b))) return false; // the slot buttons, not the form
           return /^Book .+ for £\s?\d/i.test(aria(b)) || /^Book( now| for £\s?\d+(\.\d{1,2})?)?$/i.test(text(b));
         }) || null;
       }, 12000);
       if (bookBtn === 'signed-out') return finish({ needsSignIn: true });
-      if (ALREADY.test(pageText())) {
+      if (bookBtn === 'already' || ALREADY.test(pageText())) {
         return finish({ ok: false, reason: 'already', message: reasonLine() || 'You already have a gym slot booked.', snapshot: snapshot() });
       }
       if (!bookBtn) {
