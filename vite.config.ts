@@ -29,8 +29,8 @@ export default defineConfig({
         navigateFallbackDenylist: [/\/app\//, /\.apk$/],
       },
       manifest: {
-        name: 'Gym',
-        short_name: 'Gym',
+        name: 'Gym (website)',
+        short_name: 'Gym web',
         description: 'One tap to check in to the gym at Glasgow Club Gorbals.',
         start_url: './',
         scope: './',

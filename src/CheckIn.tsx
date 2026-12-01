@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { currentGymBooking, glasgowClubGymUrl } from './data/glasgowclub';
+import { currentGymBooking } from './data/glasgowclub';
 import { addMinutes, nextGymSlot, time } from './lib/dates';
 import { bookGymSlot, inApp, loadMyBookings, showGlasgowClub, type CheckInResult } from './lib/native';
 
 const BOOKED_KEY = 'gym-checkin';
 const DETAILS_KEY = 'gym-last-checkin';
 const SLOT_MIN = 30;
+const APP_DOWNLOAD = 'https://raw.githubusercontent.com/alicelariviere/gym-classes/gh-pages/app/gym.apk';
 
 function savedSlot(): Date | null {
   try {
@@ -81,13 +82,13 @@ export function CheckIn() {
   const checkIn = async () => {
     if (busy || active) return;
     if (!inApp()) {
-      // In the Android app the bridge should always be there: reload to get it rather than open the website.
+      // In the Android app the bridge should always be there: reload to get it.
       if (/; wv\)/.test(navigator.userAgent)) {
         location.reload();
         return;
       }
-      // In a browser, Glasgow Club's own page is as close as we can get.
-      window.open(glasgowClubGymUrl(slot), '_blank', 'noopener');
+      // The website can't book for you, and it shouldn't send you to Glasgow Club's site either.
+      setFailed({ ok: false, reason: 'web', message: "This is the website, which can't check you in. Open the Gym app instead." });
       return;
     }
     setBusy(true);
@@ -187,14 +188,21 @@ export function CheckIn() {
             <>
               <p className="max-w-[300px] text-[16px] text-white/90">{failed.message ?? "Couldn't book the slot."}</p>
               <span className="flex gap-5 text-[14px] font-medium">
+                {failed.reason === 'web' && (
+                  <a className="underline underline-offset-2" href={APP_DOWNLOAD}>
+                    Get the Gym app
+                  </a>
+                )}
                 {inApp() && (
                   <button type="button" className="underline underline-offset-2" onClick={() => showGlasgowClub()}>
                     See what happened
                   </button>
                 )}
-                <button type="button" className="underline underline-offset-2" onClick={sendDetails}>
-                  Send details
-                </button>
+                {failed.reason !== 'web' && (
+                  <button type="button" className="underline underline-offset-2" onClick={sendDetails}>
+                    Send details
+                  </button>
+                )}
               </span>
             </>
           ) : (
