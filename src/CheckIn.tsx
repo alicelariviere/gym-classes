@@ -1,0 +1,146 @@
+import { useEffect, useState } from 'react';
+import { glasgowClubGymUrl } from './data/glasgowclub';
+import { addMinutes, nextGymSlot, time } from './lib/dates';
+import { bookGymSlot, inApp, showGlasgowClub, type CheckInResult } from './lib/native';
+
+const BOOKED_KEY = 'gym-checkin';
+const DETAILS_KEY = 'gym-last-checkin';
+const SLOT_MIN = 30;
+
+function savedSlot(): Date | null {
+  try {
+    const raw = localStorage.getItem(BOOKED_KEY);
+    return raw ? new Date(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The whole app: one button that books the next Gorbals gym slot. */
+export function CheckIn() {
+  const [now, setNow] = useState(() => new Date());
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<CheckInResult | null>(null);
+  const [booked, setBooked] = useState<Date | null>(savedSlot);
+
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    const t = window.setInterval(tick, 30_000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, []);
+
+  const slot = nextGymSlot(now);
+  const active = booked && addMinutes(booked, SLOT_MIN) > now ? booked : null;
+
+  const checkIn = async () => {
+    if (busy || active) return;
+    if (!inApp()) {
+      // In a browser, Glasgow Club's own page is as close as we can get.
+      window.open(glasgowClubGymUrl(slot), '_blank', 'noopener');
+      return;
+    }
+    setBusy(true);
+    setFailed(null);
+    let result: CheckInResult;
+    try {
+      result = await bookGymSlot(slot);
+    } catch (e) {
+      result = { ok: false, reason: 'error', message: String((e as Error)?.message ?? e) };
+    }
+    setBusy(false);
+    try {
+      localStorage.setItem(DETAILS_KEY, JSON.stringify({ at: new Date().toISOString(), ...result }));
+    } catch {
+      // Only used for sending details.
+    }
+    if (result.ok && result.slot) {
+      const [h, m] = result.slot.split(':').map(Number);
+      const at = new Date(slot);
+      at.setHours(h, m, 0, 0);
+      setBooked(at);
+      try {
+        localStorage.setItem(BOOKED_KEY, at.toISOString());
+      } catch {
+        // The booking stands either way.
+      }
+      navigator.vibrate?.(40);
+    } else {
+      setFailed(result);
+    }
+  };
+
+  const sendDetails = () => {
+    const text = `Glasgow Club check-in details\n\n${localStorage.getItem(DETAILS_KEY) ?? ''}`;
+    if (navigator.share) navigator.share({ title: 'Check-in details', text }).catch(() => {});
+    else navigator.clipboard?.writeText(text);
+  };
+
+  return (
+    <div className="pt-safe pb-safe flex min-h-full flex-col bg-teal px-6 text-white">
+      <header className="flex items-center gap-2 pt-5 text-[13px] font-medium text-white/80">
+        <span className="relative flex h-1.5 w-1.5">
+          <span className="absolute inline-flex h-full w-full rounded-full bg-teal-dot opacity-75 motion-safe:animate-ping" />
+          <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-teal-dot" />
+        </span>
+        Glasgow Club Gym · Gorbals
+      </header>
+
+      <main className="flex flex-1 flex-col items-center justify-center gap-9 pb-16">
+        <button
+          type="button"
+          onClick={checkIn}
+          disabled={busy || !!active}
+          aria-label={active ? `Checked in for ${time(active)}` : `Check in for the ${time(slot)} slot`}
+          className="flex aspect-square w-[min(76vw,320px)] flex-col items-center justify-center gap-2 rounded-full bg-white text-teal shadow-[0_24px_60px_rgba(0,0,0,0.28)] transition-transform duration-150 active:scale-[0.96] disabled:active:scale-100"
+        >
+          {busy ? (
+            <>
+              <span className="h-12 w-12 animate-spin rounded-full border-[5px] border-teal/20 border-t-teal" />
+              <span className="pt-3 text-[17px] font-medium">Booking {time(slot)}…</span>
+            </>
+          ) : active ? (
+            <>
+              <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M5 12.5l4.5 4.5L19 7.5" />
+              </svg>
+              <span className="font-display text-[52px] uppercase leading-none">You're in</span>
+            </>
+          ) : (
+            <>
+              <span className="font-display text-[64px] uppercase leading-none">Check in</span>
+              <span className="text-[17px] font-medium text-teal/70">{time(slot)} slot</span>
+            </>
+          )}
+        </button>
+
+        <div className="flex min-h-[72px] flex-col items-center gap-3 text-center">
+          {active ? (
+            <p className="text-[19px] font-medium">
+              {time(active)} to {time(addMinutes(active, SLOT_MIN))}
+            </p>
+          ) : failed ? (
+            <>
+              <p className="max-w-[300px] text-[16px] text-white/90">{failed.message ?? "Couldn't book the slot."}</p>
+              <span className="flex gap-5 text-[14px] font-medium">
+                {inApp() && (
+                  <button type="button" className="underline underline-offset-2" onClick={() => showGlasgowClub()}>
+                    See what happened
+                  </button>
+                )}
+                <button type="button" className="underline underline-offset-2" onClick={sendDetails}>
+                  Send details
+                </button>
+              </span>
+            </>
+          ) : (
+            <p className="text-[15px] text-white/70">{busy ? 'Booking on Glasgow Club' : 'Books the next free slot, at £0'}</p>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

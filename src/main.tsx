@@ -23,4 +23,5 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
+// The feedback pencil, now only with ?feedback=on.
 startFeedback();

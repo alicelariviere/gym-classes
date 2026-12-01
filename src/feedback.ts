@@ -1,7 +1,7 @@
 /* Feedback layer for Alice's phone.
    Tap the pencil, tap anything (or "Whole screen"), type a note.
    "Send" opens the Android share sheet so the notes go straight into Claude.
-   On by default. Turn off with ?feedback=off, back on with ?feedback=on. */
+   Off by default. Turn on with ?feedback=on, off again with ?feedback=off. */
 
 declare const __BUILD__: string;
 
@@ -25,7 +25,7 @@ export function startFeedback() {
   const param = new URLSearchParams(location.search).get('feedback');
   try {
     if (param === 'off' || param === 'on') localStorage.setItem(FLAG_KEY, param);
-    if (localStorage.getItem(FLAG_KEY) === 'off') return;
+    if (localStorage.getItem(FLAG_KEY) !== 'on') return;
   } catch {
     // Storage blocked: stay on.
   }
