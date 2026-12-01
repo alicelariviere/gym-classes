@@ -21,6 +21,7 @@ async function gymMyBookings(p) {
   var MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 
   try {
+    if (/^\/auth\/login/i.test(location.pathname)) return post({ done: true, needsSignIn: true });
     var text = await waitFor(function () {
       var t = (document.body && document.body.innerText) || '';
       return /upcoming bookings/i.test(t) || /log ?in|sign ?in|do you already have an account/i.test(t) ? t : null;

@@ -81,6 +81,7 @@ async function gymBook(p) {
 
   try {
     await waitFor(function () { return document.readyState === 'complete'; }, 10000);
+    if (/^\/auth\/login/i.test(location.pathname)) return finish({ needsSignIn: true });
 
     if (SUCCESS.test(pageText()) && state.phase !== 'pick') return finish({ ok: true });
 

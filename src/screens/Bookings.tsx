@@ -1,8 +1,10 @@
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Entry, GymClass } from '../data/types';
 import { dayAndDate, dayKey, fromDayKey, isSameDay } from '../lib/dates';
 import { endOf } from '../lib/classes';
 import { useStore } from '../store';
+import { changeLogin, forgetLogin, loginStatus, type LoginStatus } from '../lib/native';
 import { ClassRow } from '../components/ClassRow';
 import { DateNav } from '../components/DateNav';
 import { Pill } from '../components/ui';
@@ -62,6 +64,34 @@ export function Bookings() {
           );
         })
       )}
+
+      <GlasgowLogin />
+    </div>
+  );
+}
+
+/** The Glasgow Club login saved in the Android app, which it uses to sign in by itself. */
+function GlasgowLogin() {
+  const [status, setStatus] = useState<LoginStatus | null>(null);
+  useEffect(() => {
+    loginStatus().then(setStatus, () => setStatus(null));
+  }, []);
+  if (!status) return null;
+  return (
+    <div className="mx-5 mb-8 mt-6 flex items-center justify-between gap-3 border-t border-line pt-4 text-[13px]">
+      <span className="min-w-0 truncate text-muted">
+        {status.saved ? `Glasgow Club login · ${status.email}` : 'No Glasgow Club login saved'}
+      </span>
+      <span className="flex shrink-0 gap-4 font-medium">
+        <button type="button" className="underline underline-offset-2" onClick={async () => setStatus(await changeLogin())}>
+          {status.saved ? 'Change' : 'Add'}
+        </button>
+        {status.saved && (
+          <button type="button" className="underline underline-offset-2" onClick={async () => setStatus(await forgetLogin())}>
+            Remove
+          </button>
+        )}
+      </span>
     </div>
   );
 }
