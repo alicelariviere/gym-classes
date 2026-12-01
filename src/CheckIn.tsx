@@ -81,6 +81,11 @@ export function CheckIn() {
   const checkIn = async () => {
     if (busy || active) return;
     if (!inApp()) {
+      // In the Android app the bridge should always be there: reload to get it rather than open the website.
+      if (/; wv\)/.test(navigator.userAgent)) {
+        location.reload();
+        return;
+      }
       // In a browser, Glasgow Club's own page is as close as we can get.
       window.open(glasgowClubGymUrl(slot), '_blank', 'noopener');
       return;
