@@ -69,6 +69,31 @@ async function gymBook(p) {
   var SUCCESS = /booking (is )?confirmed|thank you for your (booking|order)|booking reference|successfully booked|you('|’)re booked|order (is )?complete|payment (was )?successful/i;
   var SIGNED_OUT = /do you already have an account|log ?in to (book|continue)|sign in to (book|continue)/i;
   var RESTRICTED = /restriction on this activity|access restricted|not (eligible|permitted)/i;
+  var ALREADY = /already (have |got )?(a |an )?(booking|booked)|already booked|you have a booking|existing booking|maximum (number of )?bookings|booking limit|only (book|have) one/i;
+  // Glasgow Club's own words, when it says no.
+  var reasonLine = function () {
+    var lines = pageText().split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+    return lines.find(function (l) { return ALREADY.test(l); })
+      || lines.find(function (l) { return /restrict|unable|cannot|can't|sorry|not available|limit|error/i.test(l) && l.length < 200; })
+      || '';
+  };
+  // A slot you're already booked on, as minutes after midnight.
+  var bookedSlot = function () {
+    var times = Array.prototype.slice.call(document.querySelectorAll('main *')).filter(function (el) {
+      return el.children.length === 0 && /^\s*\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}\s*$/.test(el.textContent || '');
+    });
+    for (var i = 0; i < times.length; i++) {
+      var card = times[i];
+      for (var up = 0; up < 6 && card && !card.querySelector('button, a'); up++) card = card.parentElement;
+      if (!card) continue;
+      var t = text(card);
+      if (/\bbooked\b|view booking|cancel booking|you('|’)re booked|your booking/i.test(t) && !/book now/i.test(t)) {
+        var m = /(\d{1,2}):(\d{2})/.exec(times[i].textContent);
+        if (m) return +m[1] * 60 + +m[2];
+      }
+    }
+    return null;
+  };
   var maxPrice = typeof p.maxPrice === 'number' ? p.maxPrice : 0;
 
   var minutesOf = function (s) {
@@ -94,6 +119,13 @@ async function gymBook(p) {
         var list = buttons().filter(function (b) { return /^Book now: for /i.test(aria(b)); });
         return list.length ? list : null;
       }, 20000);
+      // Already booked on a slot that hasn't finished? Then there's nothing to do.
+      var nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+      var mine = bookedSlot();
+      if (!exact && mine !== null && mine + 30 > nowMin) {
+        state.slot = hhmm(mine);
+        return finish({ ok: true, already: true });
+      }
       if (!slots) {
         if (SIGNED_OUT.test(pageText()) || /login|signin|sign-in/i.test(location.href)) return finish({ needsSignIn: true });
         return finish({ ok: false, reason: 'no-slots', message: 'No gym slots to book right now.', snapshot: snapshot() });
@@ -120,19 +152,22 @@ async function gymBook(p) {
     if (state.phase === 'modal') {
       var bookBtn = await waitFor(function () {
         if (SIGNED_OUT.test(pageText())) return 'signed-out';
+        if (ALREADY.test(pageText())) return 'already';
         return buttons().find(function (b) {
           if (/^Book now: for/i.test(aria(b))) return false; // the slot buttons, not the form
           return /^Book .+ for £\s?\d/i.test(aria(b)) || /^Book( now| for £\s?\d+(\.\d{1,2})?)?$/i.test(text(b));
         }) || null;
       }, 12000);
       if (bookBtn === 'signed-out') return finish({ needsSignIn: true });
+      if (bookBtn === 'already' || ALREADY.test(pageText())) {
+        return finish({ ok: false, reason: 'already', message: reasonLine() || 'You already have a gym slot booked.', snapshot: snapshot() });
+      }
       if (!bookBtn) {
         var t = pageText();
         if (RESTRICTED.test(t)) {
-          var line = (t.match(/[^\n]*restrict[^\n]*/i) || [''])[0].trim();
-          return finish({ ok: false, reason: 'restricted', message: line || 'Glasgow Club has a restriction on this booking.', snapshot: snapshot() });
+          return finish({ ok: false, reason: 'restricted', message: reasonLine() || 'Glasgow Club has a restriction on this booking.', snapshot: snapshot() });
         }
-        return finish({ ok: false, reason: 'stuck', message: "Couldn't find the Book button.", snapshot: snapshot() });
+        return finish({ ok: false, reason: 'stuck', message: reasonLine() || "Glasgow Club didn't offer a Book button.", snapshot: snapshot() });
       }
       var price = pounds(aria(bookBtn) + ' ' + text(bookBtn));
       if (price.length && price[0] > maxPrice) {
@@ -157,6 +192,7 @@ async function gymBook(p) {
         var page = pageText();
         if (SUCCESS.test(page)) return finish({ ok: true });
         if (SIGNED_OUT.test(page)) return finish({ needsSignIn: true });
+        if (ALREADY.test(page)) return finish({ ok: false, reason: 'already', message: reasonLine() || 'You already have a gym slot booked.', snapshot: snapshot() });
         var amounts = pounds(page);
         var dear = amounts.filter(function (a) { return a > maxPrice; });
         var next = null;

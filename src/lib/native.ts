@@ -5,20 +5,25 @@
  * links to Glasgow Club's page instead.
  */
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { glasgowClubGymUrl } from '../data/glasgowclub';
+import { glasgowClubBookingsUrl, glasgowClubGymUrl, type GcBooking } from '../data/glasgowclub';
 
 export interface CheckInResult {
   ok?: boolean;
   needsSignIn?: boolean;
   /** "14:45": the slot that was booked or tried. */
   slot?: string;
+  /** You were already booked on this slot, so nothing new was booked. */
+  already?: boolean;
   reason?: 'restricted' | 'price' | 'no-slots' | 'full' | 'stuck' | 'timeout' | 'error' | 'cancelled' | string;
   message?: string;
   log?: unknown[];
   snapshot?: unknown;
 }
 
-type JobResult = CheckInResult;
+interface JobResult extends CheckInResult {
+  bookings?: GcBooking[];
+  already?: boolean;
+}
 
 export interface LoginStatus {
   saved: boolean;
@@ -89,6 +94,15 @@ async function withSignIn(url: string, job: () => Promise<JobResult>): Promise<J
 export function bookGymSlot(slot: Date): Promise<CheckInResult> {
   const url = glasgowClubGymUrl(slot);
   return queue(() => withSignIn(url, () => run('gc-book.js', url, { after: slot.toISOString(), maxPrice: 0 }, 'Booking your gym slot…')));
+}
+
+/**
+ * Your upcoming Glasgow Club bookings, or null if they couldn't be read.
+ * Signs in by itself with the saved login, but never asks for it.
+ */
+export async function loadMyBookings(): Promise<GcBooking[] | null> {
+  const r = await queue(() => run('gc-mybookings.js', glasgowClubBookingsUrl, {}, 'Checking your bookings…', false));
+  return r.ok && r.bookings ? r.bookings : null;
 }
 
 /** Shows the Glasgow Club page where the last job stopped. */

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { glasgowClubGymUrl } from './data/glasgowclub';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { currentGymBooking, glasgowClubGymUrl } from './data/glasgowclub';
 import { addMinutes, nextGymSlot, time } from './lib/dates';
-import { bookGymSlot, inApp, showGlasgowClub, type CheckInResult } from './lib/native';
+import { bookGymSlot, inApp, loadMyBookings, showGlasgowClub, type CheckInResult } from './lib/native';
 
 const BOOKED_KEY = 'gym-checkin';
 const DETAILS_KEY = 'gym-last-checkin';
@@ -22,16 +22,58 @@ export function CheckIn() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<CheckInResult | null>(null);
   const [booked, setBooked] = useState<Date | null>(savedSlot);
+  const [checking, setChecking] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  const remember = (at: Date | null) => {
+    setBooked(at);
+    try {
+      if (at) localStorage.setItem(BOOKED_KEY, at.toISOString());
+      else localStorage.removeItem(BOOKED_KEY);
+    } catch {
+      // The booking stands either way.
+    }
+  };
+
+  // Glasgow Club's My Bookings is the truth: read it when the app opens or comes back.
+  const lastCheck = useRef(0);
+  const pendingCheck = useRef<Promise<Date | null | undefined> | null>(null);
+  /** Resolves to your current gym slot, null if you have none, or undefined if it couldn't tell. */
+  const checkBookings = useCallback((): Promise<Date | null | undefined> => {
+    if (!inApp()) return Promise.resolve(undefined);
+    if (pendingCheck.current) return pendingCheck.current;
+    setChecking(true);
+    const job = loadMyBookings()
+      .then((list) => {
+        if (!list) return undefined;
+        lastCheck.current = Date.now();
+        const at = currentGymBooking(list, new Date());
+        remember(at);
+        return at;
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        setChecking(false);
+        pendingCheck.current = null;
+      });
+    pendingCheck.current = job;
+    return job;
+  }, []);
 
   useEffect(() => {
     const tick = () => setNow(new Date());
+    const onShow = () => {
+      tick();
+      if (document.visibilityState === 'visible' && Date.now() - lastCheck.current > 2 * 60_000) checkBookings();
+    };
+    checkBookings();
     const t = window.setInterval(tick, 30_000);
-    document.addEventListener('visibilitychange', tick);
+    document.addEventListener('visibilitychange', onShow);
     return () => {
       window.clearInterval(t);
-      document.removeEventListener('visibilitychange', tick);
+      document.removeEventListener('visibilitychange', onShow);
     };
-  }, []);
+  }, [checkBookings]);
 
   const slot = nextGymSlot(now);
   const active = booked && addMinutes(booked, SLOT_MIN) > now ? booked : null;
@@ -45,6 +87,18 @@ export function CheckIn() {
     }
     setBusy(true);
     setFailed(null);
+    setNote(null);
+
+    // Make sure you haven't already got a slot (booked here, on their site or at the desk).
+    if (pendingCheck.current || Date.now() - lastCheck.current > 2 * 60_000) {
+      const existing = await checkBookings();
+      if (existing) {
+        setNote('You already had this slot booked.');
+        setBusy(false);
+        return;
+      }
+    }
+
     let result: CheckInResult;
     try {
       result = await bookGymSlot(slot);
@@ -61,16 +115,15 @@ export function CheckIn() {
       const [h, m] = result.slot.split(':').map(Number);
       const at = new Date(slot);
       at.setHours(h, m, 0, 0);
-      setBooked(at);
-      try {
-        localStorage.setItem(BOOKED_KEY, at.toISOString());
-      } catch {
-        // The booking stands either way.
-      }
+      remember(at);
+      if (result.already) setNote('You already had this slot booked.');
       navigator.vibrate?.(40);
-    } else {
-      setFailed(result);
+      return;
     }
+    // It didn't book. If that's because you're already booked, say so instead of an error.
+    const existing = await checkBookings();
+    if (existing) setNote('You already had this slot booked.');
+    else setFailed(result);
   };
 
   const sendDetails = () => {
@@ -100,7 +153,7 @@ export function CheckIn() {
           {busy ? (
             <>
               <span className="h-12 w-12 animate-spin rounded-full border-[5px] border-teal/20 border-t-teal" />
-              <span className="pt-3 text-[17px] font-medium">Booking {time(slot)}…</span>
+              <span className="pt-3 text-[17px] font-medium">{checking ? 'Checking…' : `Booking ${time(slot)}…`}</span>
             </>
           ) : active ? (
             <>
@@ -119,9 +172,12 @@ export function CheckIn() {
 
         <div className="flex min-h-[72px] flex-col items-center gap-3 text-center">
           {active ? (
-            <p className="text-[19px] font-medium">
-              {time(active)} to {time(addMinutes(active, SLOT_MIN))}
-            </p>
+            <>
+              <p className="text-[19px] font-medium">
+                {time(active)} to {time(addMinutes(active, SLOT_MIN))}
+              </p>
+              {note && <p className="text-[14px] text-white/70">{note}</p>}
+            </>
           ) : failed ? (
             <>
               <p className="max-w-[300px] text-[16px] text-white/90">{failed.message ?? "Couldn't book the slot."}</p>
@@ -137,7 +193,9 @@ export function CheckIn() {
               </span>
             </>
           ) : (
-            <p className="text-[15px] text-white/70">{busy ? 'Booking on Glasgow Club' : 'Books the next free slot, at £0'}</p>
+            <p className="text-[15px] text-white/70">
+              {busy ? 'Booking on Glasgow Club' : checking ? 'Checking your bookings…' : 'Books the next free slot, at £0'}
+            </p>
           )}
         </div>
       </main>
