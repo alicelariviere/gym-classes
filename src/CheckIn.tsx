@@ -138,6 +138,23 @@ export function CheckIn() {
     else navigator.clipboard?.writeText(text);
   };
 
+  // The website (in Chrome, or its home-screen shortcut) can't check in, so it doesn't offer to.
+  if (!inApp() && !/; wv\)/.test(navigator.userAgent)) {
+    return (
+      <div className="pt-safe pb-safe flex min-h-full flex-col items-center justify-center gap-6 bg-teal px-8 text-center text-white">
+        <span className="font-display text-[44px] uppercase leading-none">Wrong Gym</span>
+        <p className="max-w-[320px] text-[17px] leading-relaxed text-white/90">
+          This is the website, which can't check you in. If it's on your home screen, remove it: long-press this icon and
+          choose Uninstall.
+        </p>
+        <p className="max-w-[320px] text-[15px] text-white/70">Use the Gym app instead. If you don't have it:</p>
+        <a className="rounded-full bg-white px-7 py-4 text-[17px] font-medium text-teal" href={APP_DOWNLOAD}>
+          Get the Gym app
+        </a>
+      </div>
+    );
+  }
+
   return (
     <div className="pt-safe pb-safe flex min-h-full flex-col bg-teal px-6 text-white">
       <header className="flex items-center gap-2 pt-5 text-[13px] font-medium text-white/80">
