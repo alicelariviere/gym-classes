@@ -95,12 +95,25 @@ async function gymBook(p) {
     return null;
   };
   var maxPrice = typeof p.maxPrice === 'number' ? p.maxPrice : 0;
+  var slotEls = []; // the slot list's Book now buttons, so the form's own Book button isn't mistaken for one
 
+  // "at 2:45 PM", "at 2:45 pm", "at 2.45 p.m." or "at 14:45": the phone's language decides.
   var minutesOf = function (s) {
-    var m = /at (\d{1,2}):(\d{2}) ?(AM|PM)/i.exec(s);
+    var m = /at (\d{1,2})[:.](\d{2})(?:\s*([ap])\.?\s?m\.?)?/i.exec(s || '');
     if (!m) return null;
-    var h = (+m[1] % 12) + (/pm/i.test(m[3]) ? 12 : 0);
+    var h = +m[1];
+    if (m[3]) h = (h % 12) + (/p/i.test(m[3]) ? 12 : 0);
     return h * 60 + +m[2];
+  };
+  // A slot button's start time: from its label, or failing that from its card ("14:45 - 15:15").
+  var slotMinutes = function (b) {
+    var fromLabel = minutesOf(aria(b));
+    if (fromLabel !== null) return fromLabel;
+    for (var el = b, up = 0; el && up < 6; el = el.parentElement, up++) {
+      var t = /(\d{1,2}):(\d{2})\s*-\s*\d{1,2}:\d{2}/.exec(el.innerText || '');
+      if (t) return +t[1] * 60 + +t[2];
+    }
+    return null;
   };
   var hhmm = function (mins) { return Math.floor(mins / 60) + ':' + String(mins % 60).padStart(2, '0'); };
 
@@ -116,7 +129,7 @@ async function gymBook(p) {
       var afterMin = after.getHours() * 60 + after.getMinutes();
       var exact = !!p.exact;
       var slots = await waitFor(function () {
-        var list = buttons().filter(function (b) { return /^Book now: for /i.test(aria(b)); });
+        var list = buttons().filter(function (b) { return /^Book now: for /i.test(aria(b)) || /^book now$/i.test(text(b)); });
         return list.length ? list : null;
       }, 20000);
       // Already booked on a slot that hasn't finished? Then there's nothing to do.
@@ -130,8 +143,14 @@ async function gymBook(p) {
         if (SIGNED_OUT.test(pageText()) || /login|signin|sign-in/i.test(location.href)) return finish({ needsSignIn: true });
         return finish({ ok: false, reason: 'no-slots', message: 'No gym slots to book right now.', snapshot: snapshot() });
       }
-      var pick = slots.find(function (b) {
-        var m = minutesOf(aria(b));
+      slotEls = slots;
+      var times = slots.map(slotMinutes);
+      note('slots', { times: times.slice(0, 8).map(function (m) { return m === null ? '?' : hhmm(m); }) });
+      if (times.every(function (m) { return m === null; })) {
+        return finish({ ok: false, reason: 'stuck', message: "Couldn't read Glasgow Club's slot times.", snapshot: snapshot() });
+      }
+      var pick = slots.find(function (b, i) {
+        var m = times[i];
         return m !== null && (exact ? m === afterMin : m >= afterMin);
       });
       if (!pick) {
@@ -142,7 +161,7 @@ async function gymBook(p) {
           snapshot: snapshot(),
         });
       }
-      state.slot = hhmm(minutesOf(aria(pick)));
+      state.slot = hhmm(times[slots.indexOf(pick)]);
       state.phase = 'modal';
       note('pick', { slot: state.slot });
       pick.click();
@@ -153,10 +172,12 @@ async function gymBook(p) {
       var bookBtn = await waitFor(function () {
         if (SIGNED_OUT.test(pageText())) return 'signed-out';
         if (ALREADY.test(pageText())) return 'already';
-        return buttons().find(function (b) {
-          if (/^Book now: for/i.test(aria(b))) return false; // the slot buttons, not the form
-          return /^Book .+ for £\s?\d/i.test(aria(b)) || /^Book( now| for £\s?\d+(\.\d{1,2})?)?$/i.test(text(b));
-        }) || null;
+        var form = buttons().filter(function (b) {
+          return !/^Book now: for/i.test(aria(b)) && slotEls.indexOf(b) < 0; // the form, not the slot list
+        });
+        return form.find(function (b) { return /^Book .+ for £\s?\d/i.test(aria(b)); })
+          || form.find(function (b) { return /^Book( now| for £\s?\d+(\.\d{1,2})?)?$/i.test(text(b)); })
+          || null;
       }, 12000);
       if (bookBtn === 'signed-out') return finish({ needsSignIn: true });
       if (bookBtn === 'already' || ALREADY.test(pageText())) {
